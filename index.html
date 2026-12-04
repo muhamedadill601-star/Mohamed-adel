@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>جولة في نادي الزهور – التجمع الخامس</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;800&display=swap">
+<style>
+:root{--bg:#1f3a2b;--card:#fff8ec;--ink:#23301f;--red:#c8372d;--mut:#6b7a60;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--card:#26352a;--ink:#f1ecdc;--mut:#a9b79c}}
+html,body{height:100%;margin:0;background:var(--bg);font-family:Cairo,Tahoma,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;left:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{background:var(--card);color:var(--ink);border-radius:20px;padding:6px 14px;font-weight:800;font-size:14px}
+#hint{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);left:0;right:0;text-align:center;color:#fff;font-size:14px;pointer-events:none;opacity:.85}
+#panel{position:fixed;left:0;right:0;bottom:0;background:var(--card);color:var(--ink);border-radius:22px 22px 0 0;padding:18px 20px calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateY(105%);transition:transform .25s;max-height:60%;overflow:auto}
+#panel.on{transform:none}
+#panel h2{margin:0 0 4px;font-size:22px}
+#panel .tag{display:inline-block;font-size:12px;border-radius:10px;padding:2px 10px;background:var(--mut);color:#fff;margin-bottom:8px}
+#panel .tag.ok{background:#2e7d4f}
+#panel p{margin:6px 0 12px;line-height:1.8;font-size:15px}
+#panel button{font:inherit;font-weight:800;background:var(--red);color:#fff;border:0;border-radius:14px;padding:10px 22px}
+#panel button:focus-visible{outline:3px solid var(--ink)}
+.big{font-size:54px;line-height:1}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div class="pill">نادي الزهور – التجمع الخامس</div><div class="pill" id="cnt">0 / 8</div></div>
+<div id="hint">اسحب بإصبعك للمشي، وادخل أي باب</div>
+<div id="panel" role="dialog" aria-live="polite"></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),panel=document.getElementById('panel'),cnt=document.getElementById('cnt');
+const W=900,H=760;
+const P=[
+{id:'gate',n:'بوابة النادي',e:'🚪',x:360,y:640,w:180,h:70,c:'#8a5a3b',ok:1,t:'النادي على شارع التسعين، في منطقة المستثمرين الجنوبية بالتجمع الخامس. من هنا تبدأ الجولة.'},
+{id:'social',n:'المبنى الاجتماعي',e:'🏛️',x:340,y:330,w:220,h:110,c:'#c9a56a',ok:1,t:'المبنى الاجتماعي للنادي، وتم تطويره وتجديده في السنوات الأخيرة.'},
+{id:'gym',n:'صالة اللياقة (الجيم)',e:'🏋️',x:80,y:330,w:180,h:110,c:'#5b6b8c',ok:1,t:'الصالة اتوسعت واتجددت، واتزودت بأجهزة أوروبية حديثة حسب ما أعلنه النادي.'},
+{id:'jp',n:'الحديقة اليابانية',e:'🌸',x:80,y:90,w:200,h:150,c:'#d98fa3',ok:1,t:'حديقة تاريخية للنادي اتعاد بناؤها لترجع لجمالها القديم.'},
+{id:'kids',n:'حدائق الأطفال',e:'🛝',x:340,y:90,w:220,h:150,c:'#e0a43a',ok:1,t:'حدائق الأطفال اتطورت في فرعي النادي، مدينة نصر والتجمع الخامس.'},
+{id:'pool',n:'حمام السباحة',e:'🏊',x:640,y:330,w:180,h:110,c:'#3f9bc4',ok:0,t:'مكان تقريبي في الخريطة. قولي مكانه الحقيقي ومواصفاته وأظبطه.'},
+{id:'courts',n:'الملاعب',e:'⚽',x:640,y:90,w:180,h:150,c:'#4e9a4a',ok:0,t:'مكان تقريبي في الخريطة. قولي الملاعب الموجودة (كرة، تنس، سكواش...) وأظبطها.'},
+{id:'cafe',n:'الكافيتريا',e:'☕',x:80,y:540,w:180,h:90,c:'#a8633b',ok:0,t:'مكان تقريبي في الخريطة. قولي اسم الكافيتريا ومكانها الحقيقي.'}
+];
+const seen=new Set();let me={x:450,y:600},cur=null,vx=0,vy=0,keys={},org=null,face=1;
+function fit(){const d=devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fit);fit();
+const door=p=>({x:p.x+p.w/2,y:p.y+p.h+8});
+function show(p){cur=p;seen.add(p.id);cnt.textContent=seen.size+' / '+P.length;
+panel.innerHTML='<div class="big">'+p.e+'</div><h2>'+p.n+'</h2><span class="tag '+(p.ok?'ok':'')+'">'+(p.ok?'معلومة من مصادر منشورة':'مكان تقريبي')+'</span><p>'+p.t+'</p><button id="x">كمّل الجولة</button>';
+panel.classList.add('on');document.getElementById('x').onclick=()=>{panel.classList.remove('on');me.y+=50}}
+addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
+cv.addEventListener('pointerdown',e=>{org={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!org)return;const dx=e.clientX-org.x,dy=e.clientY-org.y,m=Math.hypot(dx,dy);if(m>8){vx=dx/Math.max(m,40);vy=dy/Math.max(m,40)}else{vx=vy=0}});
+const end=()=>{org=null;vx=vy=0};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+function tree(x,y){g.fillStyle='#2f6b3a';g.beginPath();g.arc(x,y,16,0,7);g.fill();g.fillStyle='#8a5a3b';g.fillRect(x-2,y+12,4,8)}
+function draw(t){
+const w=innerWidth,h=innerHeight;g.clearRect(0,0,w,h);
+const cx=Math.min(Math.max(me.x-w/2,-20),W-w+20),cy=Math.min(Math.max(me.y-h/2,-20),H-h+20);
+g.save();g.translate(-cx,-cy);
+g.fillStyle='#5f9b4f';g.fillRect(-100,-100,W+200,H+200);
+g.fillStyle='#e8d6a8';g.fillRect(420,250,60,420);g.fillRect(60,440,780,60);g.fillRect(360,640,180,12);
+for(let i=0;i<14;i++){tree(20+i*65,30);tree(20+i*65,740)}
+for(const p of P){
+g.fillStyle='rgba(0,0,0,.18)';g.fillRect(p.x+6,p.y+8,p.w,p.h);
+g.fillStyle=p.c;g.fillRect(p.x,p.y,p.w,p.h);
+g.fillStyle='rgba(255,255,255,.22)';g.fillRect(p.x,p.y,p.w,12);
+g.font='34px serif';g.textAlign='center';g.fillText(p.e,p.x+p.w/2,p.y+p.h/2+4);
+g.font='800 14px Cairo,Tahoma,sans-serif';g.fillStyle='#fff';g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=3;
+g.strokeText(p.n,p.x+p.w/2,p.y+p.h/2+30);g.fillText(p.n,p.x+p.w/2,p.y+p.h/2+30);
+const d=door(p);g.fillStyle=seen.has(p.id)?'#2e7d4f':'#c8372d';g.beginPath();g.arc(d.x,d.y,9+Math.sin(t/300)*2,0,7);g.fill()}
+g.font='30px serif';g.fillText('🧍',me.x,me.y);
+g.restore()}
+let last=0;
+function loop(t){const dt=Math.min((t-last)/16,3);last=t;
+let ax=vx,ay=vy;if(keys.ArrowLeft)ax=-1;if(keys.ArrowRight)ax=1;if(keys.ArrowUp)ay=-1;if(keys.ArrowDown)ay=1;
+if(!panel.classList.contains('on')){me.x=Math.min(Math.max(me.x+ax*3.2*dt,10),W-10);me.y=Math.min(Math.max(me.y+ay*3.2*dt,10),H-10);
+for(const p of P){const d=door(p);if(p!==cur&&Math.hypot(me.x-d.x,me.y-d.y)<22){show(p);break}}
+if(cur&&Math.hypot(me.x-door(cur).x,me.y-door(cur).y)>60)cur=null}
+draw(t);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
